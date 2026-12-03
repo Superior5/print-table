@@ -1,0 +1,18 @@
+node_modules/
+.venv/
+build/
+dist/
+release/
+tmp/
+output/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Local secrets and personal journal data
+.env
+.env.*
+*.pem
+*.key
+*.pdf
+*.journal.json

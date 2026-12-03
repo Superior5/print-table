@@ -1,0 +1,26 @@
+import {_electron as electron} from 'playwright';
+import {readFile,mkdtemp,writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const root=process.cwd();const env={...process.env,JOURNAL_TEST_USER_DATA:await mkdtemp(path.join(root,'tmp/preview-user-'))};delete env.ELECTRON_RUN_AS_NODE;
+const executable=process.env.JOURNAL_EXECUTABLE;const app=await electron.launch({...(executable?{executablePath:executable,args:[]}:{args:['.']}),cwd:root,env});
+async function waitReady(page){await page.locator('[data-preview-status="ready"]').waitFor({timeout:60000});await page.locator('.pdf-viewer[data-updating="false"]').waitFor({timeout:60000});}
+async function image(page){return page.locator('.pdf-viewport>canvas').evaluate(c=>c.toDataURL());}
+try{
+ const page=await app.firstWindow();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const data=JSON.parse(await readFile('tmp/sample-data.json','utf8'));await page.locator('#paste').fill(JSON.stringify(data));await page.getByRole('button',{name:'Импортировать данные'}).click();await app.evaluate(({dialog},p)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[p]});},path.resolve(process.env.JOURNAL_SAMPLE_PDF||'tmp/sample.pdf'));
+ await page.getByRole('button',{name:'Добавить PDF-журнал'}).click();await page.getByText('Страница 12: найдены 26 ФИО и 22 столбца дат.').waitFor({timeout:30000});await page.getByRole('button',{name:'Проверить совпадения'}).click();
+ const combo=page.getByRole('combobox',{name:'Строка для '+data.students[0].fullName});await combo.click();await page.getByRole('searchbox',{name:'Поиск в списке'}).fill(data.students[1].fullName);assert.equal(await page.getByRole('option').count(),1);await page.getByRole('searchbox').press('Escape');assert.equal(await combo.getAttribute('aria-expanded'),'false');assert.equal(await combo.evaluate(e=>document.activeElement===e),true);
+ await page.getByRole('button',{name:'Посмотреть страницу'}).click();await waitReady(page);assert.equal(await page.locator('select').count(),0);assert(!/Ваш журнал|Ваш почерк|ВАШ РАБОЧИЙ ПРОЦЕСС/.test(await page.locator('body').innerText()));
+ await page.getByRole('button',{name:'Даты',exact:true}).click();await page.locator('.pdf-viewer[data-updating="false"]').waitFor();await page.screenshot({path:'output/preview-dates.png'});
+ const original=await image(page);const dateZoom=await page.locator('.pdf-viewer').getAttribute('data-zoom');await page.getByRole('checkbox',{name:'Вписать даты',exact:true}).uncheck();assert.equal(await page.getByRole('button',{name:'Сохранить или распечатать'}).isDisabled(),true);await waitReady(page);const withoutDates=await image(page);assert(withoutDates!==original,'date changes update the canvas');
+ await page.getByRole('checkbox',{name:'Вписать даты',exact:true}).check();await waitReady(page);assert((await image(page))!==withoutDates,'dates return without a manual refresh');assert.equal(await page.locator('.pdf-viewer').getAttribute('data-zoom'),dateZoom);
+ const style=page.getByRole('combobox',{name:/Стиль почерка/});await style.focus();await style.press('ArrowDown');await style.press('ArrowDown');await style.press('Enter');assert((await style.innerText()).includes('Живой'));await waitReady(page);
+ const beforeZoom=Number(await page.locator('.pdf-viewer').getAttribute('data-zoom'));await page.getByRole('button',{name:'Увеличить',exact:true}).click();await page.locator('.pdf-viewer[data-updating="false"]').waitFor();assert(Number(await page.locator('.pdf-viewer').getAttribute('data-zoom'))>beforeZoom);
+ const viewport=page.getByRole('region',{name:'Область просмотра PDF'});await viewport.hover();const bounds=await viewport.boundingBox();const beforePan=await image(page);await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.down();await page.mouse.move(bounds.x+bounds.width/2+65,bounds.y+bounds.height/2+20,{steps:5});await page.mouse.up();await page.locator('.pdf-viewer[data-updating="false"]').waitFor();assert((await image(page))!==beforePan,'dragging changes the displayed region');
+ await page.getByRole('button',{name:'Развернуть',exact:true}).click();await page.locator('.pdf-expanded').waitFor();await page.getByRole('button',{name:'Сетка',exact:true}).click();await page.locator('.pdf-viewer[data-updating="false"]').waitFor();await page.screenshot({path:'output/preview-grid.png'});await viewport.press('Escape');assert.equal(await page.locator('.pdf-expanded').count(),0);
+ await page.getByRole('button',{name:'Только записи',exact:true}).click();await waitReady(page);await page.getByRole('button',{name:'До',exact:true}).click();await page.locator('.pdf-viewer[data-updating="false"]').waitFor();await page.getByRole('button',{name:'После',exact:true}).click();await waitReady(page);
+ assert.equal(await page.locator('.banner.error').count(),0);assert.deepEqual(errors,[]);
+ await writeFile('output/preview-verification.json',JSON.stringify({packaged:!!executable,customSelects:true,search:true,keyboard:true,automaticUpdates:true,zoom:true,pan:true,expandedView:true,beforeAfterLayer:true,noSlogans:true},null,2));
+ console.log('Preview and dropdown checks passed.');
+}finally{await app.close();}

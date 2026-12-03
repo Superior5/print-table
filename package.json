@@ -1,0 +1,92 @@
+{
+  "name": "journal-local",
+  "version": "1.0.1",
+  "private": true,
+  "description": "Локальный перенос посещаемости в PDF-журнал",
+  "author": "Journal Local",
+  "license": "MIT",
+  "main": "dist/electron/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/start.mjs",
+    "dev": "npm run build && npm start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts && .venv/bin/python -m unittest discover -s tests -p 'test_*.py'",
+    "package:python": ".venv/bin/python scripts/package_python.py && .venv/bin/python scripts/icon.py",
+    "package:mac": "npm run build && npm run package:python && electron-builder --mac dmg zip --arm64 --publish never",
+    "verify:package": "node scripts/verify-package.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.1.30",
+    "@types/jsdom": "^27.0.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.0.0",
+    "esbuild": "^0.27.0",
+    "jsdom": "^27.0.0",
+    "playwright": "^1.65.2",
+    "prettier": "^3.10.2",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  },
+  "build": {
+    "appId": "local.journal.desktop",
+    "productName": "Журнал",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/pdf-engine",
+        "to": "pdf-engine"
+      },
+      {
+        "from": "build/print-helper",
+        "to": "print-helper"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.education",
+      "identity": null,
+      "hardenedRuntime": false,
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "Journal-${version}-${arch}.${ext}",
+      "icon": "build/app.icns",
+      "minimumSystemVersion": "13.0"
+    },
+    "dmg": {
+      "title": "Журнал — установка",
+      "contents": [
+        {
+          "x": 130,
+          "y": 180
+        },
+        {
+          "x": 410,
+          "y": 180,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "win": {
+      "target": "nsis"
+    }
+  }
+}
