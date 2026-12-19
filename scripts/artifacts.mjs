@@ -10,7 +10,7 @@ const zip = spawnSync(
     "--sequesterRsrc",
     "--keepParent",
     "dist/extension",
-    "release/journal-chrome-1.0.1.zip",
+    "release/journal-chrome-1.0.2.zip",
   ],
   { stdio: "inherit" },
 );
@@ -45,7 +45,7 @@ const sourceZip = spawnSync(
     "--sequesterRsrc",
     "--keepParent",
     stage,
-    "release/journal-source-1.0.1.zip",
+    "release/journal-source-1.0.2.zip",
   ],
   { stdio: "inherit" },
 );

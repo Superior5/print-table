@@ -1,6 +1,6 @@
 {
   "name": "journal-local",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Локальный перенос посещаемости в PDF-журнал",
   "author": "Journal Local",

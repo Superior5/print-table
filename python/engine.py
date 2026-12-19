@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys, json, io, re, math, hashlib, random, copy, os, struct
 from pathlib import Path
 from datetime import date
+from collections import Counter
 import pdfplumber
 import pypdfium2 as pdfium
 from pypdf import PdfReader, PdfWriter, Transformation
@@ -29,12 +30,28 @@ def cluster(values, tolerance=.85):
         else: groups.append([v])
     return [sum(g)/len(g) for g in groups]
 
+def lesson_key(item):
+    if 'lessonNumber' not in item:
+        return item['date']
+    number=item['lessonNumber']
+    if type(number) is not int or not 1<=number<=400:
+        raise ValueError('Некорректный номер пары.')
+    return f"{item['date']}#{number:03d}"
+
 def validate_data(data):
     if data.get('schemaVersion')!=1 or data.get('source')!='brs-dom': raise ValueError('Неподдерживаемая версия данных. Обновите расширение.')
     if not data.get('group','').strip() or not data.get('discipline','').strip(): raise ValueError('Укажите группу и дисциплину.')
-    dates=[d['date'] for d in data['dates']]
-    if not 1<=len(dates)<=400 or len(set(dates))!=len(dates): raise ValueError('Список дат пуст или содержит повторы.')
-    for d in dates: date.fromisoformat(d)
+    headers=data['dates']
+    if not 1<=len(headers)<=400: raise ValueError('Некорректное число пар.')
+    counts=Counter(d['date'] for d in headers)
+    dates=set()
+    for d in headers:
+        day=d['date']
+        if date.fromisoformat(day).isoformat()!=day: raise ValueError('Некорректная дата.')
+        key=lesson_key(d)
+        if key in dates or (counts[day]>1 and 'lessonNumber' not in d) or d.get('lessonNumber',1)>counts[day]:
+            raise ValueError('Проверьте номера пар за '+day)
+        dates.add(key)
     names=set(); numbers=set()
     if not 1<=len(data['students'])<=1000: raise ValueError('Некорректное число студентов.')
     for s in data['students']:
@@ -42,7 +59,7 @@ def validate_data(data):
         if not key or key in names or n in numbers: raise ValueError('Повтор студента или номера.')
         names.add(key);numbers.add(n)
         entries=s['entries']
-        if len(entries)!=len(dates) or {e['date'] for e in entries}!=set(dates): raise ValueError('Набор дат студента не совпадает с заголовками.')
+        if len(entries)!=len(dates) or {lesson_key(e) for e in entries}!=dates: raise ValueError('Набор пар студента не совпадает с заголовками.')
         for e in entries:
             raw=(e.get('rawAttendance') or '').strip().lower()
             expected={'*':'present','н':'absent','':None}.get(raw,'invalid')
@@ -131,8 +148,8 @@ class Engine:
         if any(a['bottom']>b['top']+.2 for a,b in zip(ordered,ordered[1:])):raise ValueError('Строки разметки пересекаются.')
         if rows and g['headerBottom']>min(x['top'] for x in rows)+.2:raise ValueError('Область дат пересекает строки студентов.')
         dates=r['dates']
-        if not dates or len(dates)!=len(set(dates)) or len(dates)>len(cols)-1:raise ValueError('Дат больше, чем столбцов. Выберите диапазон дат.')
-        if any(d not in {x['date'] for x in r['data']['dates']} for d in dates):raise ValueError('Выбрана неизвестная дата.')
+        if not dates or len(dates)!=len(set(dates)) or len(dates)>len(cols)-1:raise ValueError('Проверьте выбор пар и количество столбцов.')
+        if not set(dates).issubset(lesson_key(x) for x in r['data']['dates']):raise ValueError('Выбрана неизвестная пара.')
         matches=r['matches'];used=set();students=set();rowids={x['id'] for x in rows}
         if len(matches)!=len(r['data']['students']):raise ValueError('Не все студенты сверены.')
         for m in matches:
@@ -167,14 +184,14 @@ class Engine:
             if style['writeDates']:
                 for index,d in enumerate(dates):
                     left,right=columns[index:index+2];template=date_templates[index] if index<len(date_templates) else None
-                    year,month,day=d.split('-')
+                    year,month,day=d.split('#')[0].split('-')
                     if template:
                         if template['year']!=year:raise ValueError(f'В заголовке бланка напечатан {template["year"]} год, а дата относится к {year}. Выключите «Вписать даты» или выберите бланк нужного года.')
                         draw_date_component(c,day,(left,template['dayTop'],right,template['dayBottom']),g['height'],d+'day',style,template.get('textCenterX',left+(right-left)*.34))
                         draw_date_component(c,month,(left,template['monthTop'],right,template['monthBottom']),g['height'],d+'month',style,template.get('textCenterX',left+(right-left)*.34))
                     else: draw_text(c,f'{day}.{month}.{year}',(left,g['headerTop'],right,g['headerBottom']),g['height'],d,style,g['dateRotation'])
             for m in r['matches']:
-                student=r['data']['students'][m['student']];row=rowmap[m['row']];entries={e['date']:e for e in student['entries']}
+                student=r['data']['students'][m['student']];row=rowmap[m['row']];entries={lesson_key(e):e for e in student['entries']}
                 for index,d in enumerate(dates):
                     e=entries[d];left,right=columns[index:index+2];box=(left,row['top'],right,row['bottom']);seed=normalise(student['fullName'])+'|'+d
                     mark=style['presentSymbol'] if e['attendance']=='present' else style['absentSymbol'] if e['attendance']=='absent' else None

@@ -49,8 +49,14 @@ function refresh() {
       discipline.value,
     ).data;
     const s = summary(data);
-    $("summary").textContent =
-      `${data.students.length} студентов · ${data.dates.length} дат\n${data.dates[0].date} — ${data.dates.at(-1)!.date}\n${s.present} присутствий · ${s.absent} отсутствий · ${s.empty} пустых`;
+    const days = new Set(data.dates.map((item) => item.date)).size;
+    const first = data.dates[0].date.split("-").reverse().join(".");
+    const last = data.dates.at(-1)!.date.split("-").reverse().join(".");
+    $("summary").textContent = [
+      `Студентов — ${data.students.length} · пар — ${data.dates.length} · дней — ${days}`,
+      days === 1 ? first : `${first} — ${last}`,
+      `Присутствий — ${s.present} · отсутствий — ${s.absent} · пустых — ${s.empty}`,
+    ].join("\n");
     status.textContent = "Данные готовы к переносу";
     status.className = "";
     copy.disabled = download.disabled = false;

@@ -29,6 +29,26 @@ class PdfTests(unittest.TestCase):
   data={'schemaVersion':1,'source':'brs-dom','capturedAt':'2026-12-03T12:00:00Z','group':'ТЕСТ-1','discipline':'Математика','dates':[{'date':d,'lessonType':'Практ.'} for d in dates],'students':[{'number':1,'fullName':'Иванов Иван Петрович','entries':[{'date':d,'attendance':['present','absent',None][i],'rawAttendance':symbols[i],'score':0 if i<2 else None,'rawScore':'0' if i<2 else None} for i,d in enumerate(dates)]}]}
   geometry={'width':450,'height':650,'columns':[180,210,240,270],'headerTop':90,'headerBottom':120,'rows':[{'id':1,'label':'Иванов И. П.','top':120,'bottom':140}],'dateRotation':90,'fingerprint':'test','source':'auto'}
   return {'data':data,'page':2,'geometry':geometry,'matches':[{'student':0,'row':1,'status':'matched','candidates':[1]}],'dates':dates,'style':{'writeDates':True,'addScores':False,'style':'careful','ink':1,'presentSymbol':'.','absentSymbol':'н'},'shiftX':0,'shiftY':0}
+ def test_same_day_columns_and_independent_selection(self):
+  r=self.request();student=r['data']['students'][0]
+  for i,(header,entry) in enumerate(zip(r['data']['dates'],student['entries']),1):
+   header.update(date='2026-11-20',lessonNumber=i);entry.update(date='2026-11-20',lessonNumber=i)
+  student['entries'][1].update(score=7,rawScore='7')
+  student['entries'].reverse()
+  r['style'].update(addScores=True,presentSymbol='P',absentSymbol='A')
+  r['dates']=['2026-11-20#003','2026-11-20#002','2026-11-20#001']
+  def render():
+   out=self.base/'lessons.pdf';self.engine.export(r,'layer',str(out))
+   return PdfReader(out).pages[0].extract_text().split()
+  self.assertEqual(render(),['20.11.2026']*3+['P','A','7'])
+  r['dates']=['2026-11-20#002']
+  self.assertEqual(render(),['20.11.2026','A','7'])
+  r['dates']=['2026-11-20#003']
+  self.assertEqual(render(),['20.11.2026'])
+  r['dates']=['2026-11-20#004']
+  with self.assertRaises(ValueError):render()
+  student['entries'][0]['lessonNumber']=2
+  with self.assertRaises(ValueError):validate_data(r['data'])
  def test_dynamic_page_search(self):self.assertEqual(self.info['matches'],[2]);self.assertEqual(len(self.info['pages']),3)
  def test_exports_and_determinism(self):
   r=self.request()

@@ -46,6 +46,12 @@
                 "type": "null"
               }
             ]
+          },
+          "lessonNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 400,
+            "description": "Номер пары внутри дня слева направо в БРС. Обязателен при повторении даты."
           }
         },
         "required": [
@@ -124,6 +130,12 @@
                       "type": "null"
                     }
                   ]
+                },
+                "lessonNumber": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 400,
+                  "description": "Номер пары внутри дня слева направо в БРС. Обязателен при повторении даты."
                 }
               },
               "required": [

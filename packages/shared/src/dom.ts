@@ -4,7 +4,7 @@ function expand(rows:HTMLTableRowElement[]){const grid:HTMLTableCellElement[][]=
 export function parseTable(table:HTMLTableElement,group:string,discipline:string):Journal {
  const headerRows=table.tHead?Array.from(table.tHead.rows):Array.from(table.rows).filter(r=>r.querySelector('th'));
  if(!headerRows.length)throw new Error('В таблице нет заголовков. Дождитесь загрузки таблицы БРС.');
- const header=expand(headerRows);const width=Math.max(...header.map(r=>r.length));const pairs:{date:string;lessonType:string|null;p:number;o:number}[]=[];
+ const header=expand(headerRows);const width=Math.max(...header.map(r=>r.length));const pairs:{date:string;lessonNumber?:number;lessonType:string|null;p:number;o:number}[]=[];
  const fio=header[0].findIndex(c=>/^фио(?:\s|$)/i.test(clean(c.textContent)));
  if(fio<0)throw new Error('Не найден заголовок «ФИО». Проверьте выбранную таблицу.');
  let numberCol=header[0].findIndex(c=>/^(№|номер)/i.test(clean(c.textContent)));
@@ -17,6 +17,14 @@ export function parseTable(table:HTMLTableElement,group:string,discipline:string
   pairs.push({date,lessonType:lesson,p:x,o:x+1});
  }
  if(!pairs.length)throw new Error('Не найдены даты с парами «П» и «О». Дождитесь загрузки таблицы.');
+ // Number each П/О pair before sorting, even under a shared date header.
+ const byDay=new Map<string,typeof pairs>();
+ for(const pair of pairs){
+  const day=byDay.get(pair.date)??[];
+  day.push(pair);
+  byDay.set(pair.date,day);
+ }
+ for(const day of byDay.values()) if(day.length>1) day.forEach((pair,i)=>{pair.lessonNumber=i+1;});
  const bodyRows=Array.from(table.rows).filter(r=>!headerRows.includes(r));const body=expand(bodyRows);
  const students=body.filter(r=>r[fio]&&clean(r[fio].textContent)).map((r,index)=>{
   const fullName=clean(r[fio].textContent);if(r.length<width)throw new Error(`Неполная строка: ${fullName}. Дождитесь загрузки таблицы.`);
@@ -26,10 +34,10 @@ export function parseTable(table:HTMLTableElement,group:string,discipline:string
    if(attendance===undefined)throw new Error(`Неизвестная отметка «${rawAttendance}»: ${fullName}, ${d.date}. Проверьте столбцы «П».`);
    const score=rawScore===null?null:Number(rawScore.replace(',','.'));
    if(score!==null&&!Number.isFinite(score))throw new Error(`Не удалось прочитать балл «${rawScore}»: ${fullName}, ${d.date}.`);
-   return {date:d.date,attendance,rawAttendance,score,rawScore};
+   return {date:d.date,lessonNumber:d.lessonNumber,attendance,rawAttendance,score,rawScore};
   })};
  });
- return validateJournal({schemaVersion:1,source:'brs-dom',capturedAt:new Date().toISOString(),group,discipline,dates:pairs.map(({date,lessonType})=>({date,lessonType})),students});
+ return validateJournal({schemaVersion:1,source:'brs-dom',capturedAt:new Date().toISOString(),group,discipline,dates:pairs.map(({date,lessonNumber,lessonType})=>({date,lessonNumber,lessonType})),students});
 }
 export function candidates(doc:Document){return Array.from(doc.querySelectorAll('table')).filter(t=>/ФИО/i.test(t.textContent||'')&&/\d{2}\.\d{2}\.\d{4}/.test(t.textContent||''));}
 export function importHTML(html:string,group:string,discipline:string,index=0){const doc=new DOMParser().parseFromString(html,'text/html');const tables=candidates(doc);if(!tables.length)throw new Error('В HTML не найдена таблица посещаемости. Скопируйте таблицу целиком с заголовками.');if(!tables[index])throw new Error('Выберите таблицу из списка.');return {data:parseTable(tables[index],group,discipline),count:tables.length};}

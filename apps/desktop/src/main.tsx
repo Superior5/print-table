@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   validateJournal,
+  lessonKey,
   summary,
   defaultStyle,
   matchStudents,
@@ -27,7 +28,11 @@ const steps = [
   "Предпросмотр",
   "Сохранение и печать",
 ];
-const dateLabel = (d: string) => d.split("-").reverse().join(".");
+function dateLabel(key: string) {
+  const [day, number] = key.split("#");
+  const label = day.split("-").reverse().join(".");
+  return number ? label + " · " + Number(number) + "-я пара" : label;
+}
 const emptyPrefs: Preferences = {
   style: defaultStyle,
   profiles: {},
@@ -207,7 +212,7 @@ function App() {
       setData(imported);
       setGroup(imported.group);
       setDiscipline(imported.discipline);
-      setDates(imported.dates.map((d) => d.date));
+      setDates(imported.dates.map(lessonKey));
       setPdf(null);
       setPage(null);
       setGeometry(null);
@@ -382,7 +387,7 @@ function App() {
       page,
       geometry,
       matches,
-      dates: dates.length ? dates : [data.dates[0].date],
+      dates: dates.length ? dates : [lessonKey(data.dates[0])],
       style,
       shiftX: cal.x,
       shiftY: cal.y,
@@ -455,7 +460,7 @@ function App() {
               <strong>{data.group}</strong>
               <p>{data.discipline}</p>
               <small>
-                {data.students.length} студентов · {data.dates.length} дат
+                {data.students.length} студентов · пар — {data.dates.length}
               </small>
             </>
           ) : (
@@ -467,7 +472,7 @@ function App() {
         <header className="topbar">
           <span>Журнал преподавателя</span>
           <span className="version">
-            macOS <i /> версия 1.0.1
+            macOS <i /> версия 1.0.2
           </span>
         </header>
         <div className="workspace">
@@ -1186,8 +1191,8 @@ function App() {
                   </div>
                   {resolved && !fits && (
                     <div className="banner notice">
-                      {dates.length} дат,{" "}
-                      {geometry ? geometry.columns.length - 1 : 0} столбца.
+                      Выбрано пар — {dates.length},{" "}
+                      столбцов — {geometry ? geometry.columns.length - 1 : 0}.
                       Выберите диапазон ниже.
                     </div>
                   )}
@@ -1242,7 +1247,8 @@ function App() {
                         Страница {page} из {pdf!.pages.length} · A4
                       </span>
                       <span>
-                        {dateLabel(dates[0])} — {dateLabel(dates.at(-1)!)}
+                        {dateLabel(dates[0])}
+                        {dates.length > 1 && " — " + dateLabel(dates.at(-1)!)}
                       </span>
                     </div>
                     <Stats
@@ -1654,7 +1660,7 @@ function Stats({
       </div>
       <div>
         <strong>{dates}</strong>
-        <small>дат</small>
+        <small>пар</small>
       </div>
       <div>
         <strong className="green-text">{stats.present}</strong>
@@ -1684,36 +1690,35 @@ function Dates({
 }) {
   return (
     <section className="card">
-      <h3>Даты в журнале</h3>
+      <h3>Пары в журнале</h3>
       <p>
-        От ранней к поздней · выбрано {dates.length} из {data.dates.length} · на
-        листе {capacity} столбца
+        Выбрано {dates.length} из {data.dates.length} · столбцов на листе — {capacity}
       </p>
       {dates.length > capacity && (
         <div className="inline-error">
-          Все даты не помещаются. Выберите диапазон для этого листа, затем
+          Все пары не помещаются. Выберите диапазон для этого листа, затем
           экспортируйте следующий диапазон отдельно.
         </div>
       )}
       <div className="date-chips">
         {data.dates.map((d) => (
           <label
-            key={d.date}
-            className={dates.includes(d.date) ? "chosen" : ""}
+            key={lessonKey(d)}
+            className={dates.includes(lessonKey(d)) ? "chosen" : ""}
           >
             <input
               type="checkbox"
-              checked={dates.includes(d.date)}
+              checked={dates.includes(lessonKey(d))}
               onChange={(e) =>
                 setDates(
                   e.target.checked
-                    ? [...dates, d.date].sort()
-                    : dates.filter((x) => x !== d.date),
+                    ? [...dates, lessonKey(d)].sort()
+                    : dates.filter((x) => x !== lessonKey(d)),
                 )
               }
             />
             <span>
-              {dateLabel(d.date)}
+              {dateLabel(lessonKey(d))}
               <small>{d.lessonType || "Без типа"}</small>
             </span>
           </label>
@@ -1722,17 +1727,17 @@ function Dates({
       <button
         className="link-button"
         onClick={() =>
-          setDates(data.dates.slice(0, capacity).map((d) => d.date))
+          setDates(data.dates.slice(0, capacity).map(lessonKey))
         }
       >
-        Первые {Math.min(capacity, data.dates.length)} дат
+        Выбрать первые {Math.min(capacity, data.dates.length)}
       </button>
       <span> · </span>
       <button
         className="link-button"
-        onClick={() => setDates(data.dates.map((d) => d.date))}
+        onClick={() => setDates(data.dates.map(lessonKey))}
       >
-        Все даты
+        Все пары
       </button>
     </section>
   );
@@ -1825,21 +1830,22 @@ function DataTable({ data }: { data: Journal }) {
           <tr>
             <th>ФИО</th>
             {data.dates.map((d) => (
-              <th key={d.date}>
-                {dateLabel(d.date)}
+              <th key={lessonKey(d)}>
+                {dateLabel(lessonKey(d))}
                 <small>{d.lessonType}</small>
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {data.students.map((s) => (
-            <tr key={s.number}>
+          {data.students.map((s) => {
+            const entries = new Map(s.entries.map((e) => [lessonKey(e), e]));
+            return <tr key={s.number}>
               <td>{s.fullName}</td>
               {data.dates.map((d) => {
-                const e = s.entries.find((x) => x.date === d.date)!;
+                const e = entries.get(lessonKey(d))!;
                 return (
-                  <td key={d.date}>
+                  <td key={lessonKey(d)}>
                     <span
                       className={e.attendance === "present" ? "green-text" : ""}
                     >
@@ -1849,8 +1855,8 @@ function DataTable({ data }: { data: Journal }) {
                   </td>
                 );
               })}
-            </tr>
-          ))}
+            </tr>;
+          })}
         </tbody>
       </table>
     </div>
